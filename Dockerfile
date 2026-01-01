@@ -75,7 +75,7 @@ ENV GRADIO_SERVER_NAME=0.0.0.0
 ENV GRADIO_SERVER_PORT=7860
 
 # Ultra-aggressive memory optimization for 8GB GPUs
-ENV PYTORCH_CUDA_ALLOC_CONF=garbage_collection_threshold:0.6,max_split_size_mb:64,expandable_segments:True
+ENV PYTORCH_CUDA_ALLOC_CONF=garbage_collection_threshold:0.6,max_split_size_mb:64
 ENV PYTORCH_NO_CUDA_MEMORY_CACHING=1
 ENV CUDA_LAUNCH_BLOCKING=1
 ENV CUDA_CACHE_MAXSIZE=134217728

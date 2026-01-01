@@ -110,11 +110,8 @@ class UpscalerEngine:
                 torch.backends.cudnn.deterministic = True
                 torch.backends.cudnn.enabled = True
                 
-                # Set PyTorch memory allocation config
+                # Set PyTorch memory allocation config (CUDA 11.8 compatible)
                 import os
-                os.environ['PYTORCH_CUDA_ALLOC_CONF'] = 'expandable_segments:True,max_split_size_mb:64'
-                os.environ['PYTORCH_NO_CUDA_MEMORY_CACHING'] = '1'
-                os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
                 os.environ['PYTORCH_CUDA_ALLOC_CONF'] = 'garbage_collection_threshold:0.6,max_split_size_mb:64'
                 
             except Exception as e:
