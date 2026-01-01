@@ -1,0 +1,56 @@
+# Docker ignore file
+# Prevents unnecessary files from being sent to Docker daemon
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution
+dist/
+build/
+*.egg-info/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Git
+.git/
+.gitignore
+
+# Local data (mounted as volumes instead)
+inputs/
+outputs/
+models/
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Documentation (not needed in container)
+*.md
+!README.md
+
+# Setup scripts (not needed in container)
+setup.bat
+setup.sh
+setup_manual.bat
+uninstall.bat
+uninstall.sh
+docker-setup.bat
+docker-run.bat
+docker-cleanup.bat

@@ -1,0 +1,143 @@
+# AI Image Upscaler - Docker Compose Configuration
+#
+# Usage:
+#   GPU version:  docker-compose up gpu
+#   CPU version:  docker-compose up cpu
+#
+# Or build and run manually:
+#   docker-compose build gpu
+#   docker-compose run --rm -p 7860:7860 gpu
+
+version: "3.8"
+
+services:
+  # ==========================================
+  # GPU Version (NVIDIA CUDA)
+  # Requires: NVIDIA GPU + nvidia-docker
+  # ==========================================
+  gpu:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-upscaler-gpu
+    ports:
+      - "7860:7860"
+    volumes:
+      # Mount local folders for input/output
+      - ./inputs:/app/inputs
+      - ./outputs:/app/outputs
+      # Mount models folder to persist downloaded models
+      - ./models:/app/models
+      # Persist API keys and configuration
+      - ./config:/app/config
+      # Hot reload: mount Python files for live updates without rebuild
+      - ./upscaler_engine.py:/app/upscaler_engine.py
+      - ./app.py:/app/app.py
+      - ./pipeline.py:/app/pipeline.py
+      - ./cli.py:/app/cli.py
+      - ./ai_animation_engine.py:/app/ai_animation_engine.py
+      - ./ai_video_generator.py:/app/ai_video_generator.py
+    environment:
+      - GRADIO_SERVER_NAME=0.0.0.0
+      - GRADIO_SERVER_PORT=7860
+      - NVIDIA_VISIBLE_DEVICES=all
+      # Replicate API token for AI video generation (Kling, Wan, etc.)
+      # Can also be set via the UI
+      - REPLICATE_API_TOKEN=${REPLICATE_API_TOKEN:-}
+      # Ultra-aggressive memory optimization for 8GB GPUs
+      - PYTORCH_CUDA_ALLOC_CONF=garbage_collection_threshold:0.6,max_split_size_mb:64,expandable_segments:True
+      - PYTORCH_NO_CUDA_MEMORY_CACHING=1
+      - CUDA_LAUNCH_BLOCKING=1
+      - CUDA_CACHE_MAXSIZE=134217728
+      - NUMEXPR_MAX_THREADS=4
+      - OMP_NUM_THREADS=4
+      - CUDA_VISIBLE_DEVICES=0
+    # GPU access with memory limits
+    deploy:
+      resources:
+        limits:
+          memory: 16G
+        reservations:
+          memory: 8G
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    # Increase shared memory for large image processing
+    shm_size: "4gb"
+    # Memory and swap limits
+    mem_limit: 16g
+    memswap_limit: 16g
+    restart: unless-stopped
+
+  # ==========================================
+  # CPU Version (No GPU required)
+  # Works on any machine with Docker
+  # ==========================================
+  cpu:
+    build:
+      context: .
+      dockerfile: Dockerfile.cpu
+    container_name: ai-upscaler-cpu
+    ports:
+      - "7860:7860"
+    volumes:
+      - ./inputs:/app/inputs
+      - ./outputs:/app/outputs
+      - ./models:/app/models
+      # Persist API keys and configuration
+      - ./config:/app/config
+      # Hot reload: mount Python files for live updates without rebuild
+      - ./app.py:/app/app.py
+      - ./ai_video_generator.py:/app/ai_video_generator.py
+      - ./upscaler_engine.py:/app/upscaler_engine.py
+    environment:
+      - GRADIO_SERVER_NAME=0.0.0.0
+      - GRADIO_SERVER_PORT=7860
+      # Replicate API token for AI video generation (Kling, Wan, etc.)
+      # Can also be set via the UI
+      - REPLICATE_API_TOKEN=${REPLICATE_API_TOKEN:-}
+    restart: unless-stopped
+
+  # ==========================================
+  # CLI Version - for batch processing
+  # Usage: docker-compose run cli python cli.py -i /app/inputs -o /app/outputs --batch
+  # ==========================================
+  cli-gpu:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-upscaler-cli
+    volumes:
+      - ./inputs:/app/inputs
+      - ./outputs:/app/outputs
+      - ./models:/app/models
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    entrypoint: ["python", "cli.py"]
+    # Override with your own command:
+    # docker-compose run cli-gpu -i /app/inputs/image.jpg -o /app/outputs/upscaled.jpg
+
+  cli-cpu:
+    build:
+      context: .
+      dockerfile: Dockerfile.cpu
+    container_name: ai-upscaler-cli-cpu
+    volumes:
+      - ./inputs:/app/inputs
+      - ./outputs:/app/outputs
+      - ./models:/app/models
+    entrypoint: ["python", "cli.py"]
+
+# Volumes for persistent storage
+volumes:
+  models:
+  inputs:
+  outputs:

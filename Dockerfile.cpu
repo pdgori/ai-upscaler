@@ -1,0 +1,68 @@
+# AI Image Upscaler - Docker Image (CPU Version)
+# Smaller image without CUDA - works on any machine
+
+FROM python:3.10-slim
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PIP_NO_CACHE_DIR=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    wget \
+    curl \
+    git \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Upgrade pip
+RUN pip install --upgrade pip setuptools wheel
+
+# Install compatible PyTorch CPU version (pinned for basicsr compatibility)
+RUN pip install torch==2.0.1 torchvision==0.15.2 --index-url https://download.pytorch.org/whl/cpu
+
+# Install dependencies with compatible versions
+# Pin numpy<2 for basicsr/torch compatibility
+RUN pip install "numpy<2" opencv-python Pillow scipy tqdm requests scikit-learn
+RUN pip install basicsr==1.4.2 facexlib gfpgan realesrgan
+RUN pip install gradio transformers accelerate
+
+# Install diffusers for AI video generation (optional - will work without GPU but slow)
+RUN pip install diffusers
+
+# Install replicate for cloud AI video generation (Kling, Wan, etc.)
+RUN pip install replicate
+
+# Install codeformer-pip for realistic face enhancement
+RUN pip install codeformer-pip || echo "CodeFormer optional - will use GFPGAN fallback"
+
+# Copy application code
+COPY upscaler_engine.py .
+COPY app.py .
+COPY ai_animation_engine.py .
+COPY ai_video_generator.py .
+COPY cli.py .
+COPY pipeline.py .
+COPY test_installation.py .
+COPY README.md .
+
+# Create directories
+RUN mkdir -p models inputs outputs
+
+EXPOSE 7860
+
+ENV GRADIO_SERVER_NAME=0.0.0.0
+ENV GRADIO_SERVER_PORT=7860
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+    CMD curl -f http://localhost:7860/ || exit 1
+
+CMD ["python", "app.py"]
