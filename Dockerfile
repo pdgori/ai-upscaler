@@ -48,8 +48,8 @@ RUN pip install --no-cache-dir gradio transformers accelerate
 # Install diffusers for AI video generation (Stable Video Diffusion)
 RUN pip install --no-cache-dir diffusers
 
-# Install replicate for cloud AI video generation (Kling, Wan, etc.)
-RUN pip install --no-cache-dir replicate
+# Install video generation providers (Replicate, FAL.ai, PiAPI, Kling Official)
+RUN pip install --no-cache-dir replicate fal-client PyJWT
 
 # Install codeformer-pip for realistic face enhancement
 RUN pip install --no-cache-dir codeformer-pip || echo "CodeFormer optional - will use GFPGAN fallback"
@@ -59,6 +59,7 @@ COPY upscaler_engine.py .
 COPY app.py .
 COPY ai_animation_engine.py .
 COPY ai_video_generator.py .
+COPY video_providers.py .
 COPY cli.py .
 COPY pipeline.py .
 COPY test_installation.py .

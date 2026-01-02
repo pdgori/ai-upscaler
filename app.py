@@ -720,69 +720,80 @@ def generate_animation_with_preview(
         
         # Check if AI Video Generation mode is selected
         is_ai_video_mode = "AI Video" in animation_mode
-        
-        if is_ai_video_mode and AI_VIDEO_AVAILABLE:
+
+        if is_ai_video_mode:
             # ========================================
-            # AI VIDEO GENERATION MODE (Replicate Cloud API)
-            # Uses Kling, Wan, etc. for TRUE prompt-guided animation
+            # AI VIDEO GENERATION MODE (Multi-Provider)
+            # Uses Kling, Wan via Replicate, FAL.ai, PiAPI, or Official Kling API
             # ========================================
-            
-            # Check for API token
-            api_token = os.environ.get("REPLICATE_API_TOKEN")
-            
-            if not api_token:
-                yield None, """❌ **Replicate API Key Required for AI Video Generation**
 
-To animate images with AI (make a person actually drink, wave, etc.), you need a Replicate API key.
-
-**Setup Instructions:**
-1. Go to https://replicate.com/account/api-tokens
-2. Create an account (free) and generate an API token
-3. Set the environment variable before running Docker:
-   ```
-   docker-compose down
-   REPLICATE_API_TOKEN=r8_your_token_here docker-compose up cpu
-   ```
-
-**Pricing:** ~$0.05-0.15 per second of video (~$0.25-0.75 for a 5s video)
-
-**Alternative:** Use "2D Animation (Fast)" mode for free motion effects (zoom, pan, breathing).
-""", None
+            try:
+                from video_providers import get_video_manager, VideoGenerationResult
+                video_manager = get_video_manager()
+            except ImportError:
+                yield 0, "❌ Video providers module not found. Please check installation.", None
                 return
-            
+
+            # Check if any provider is available
+            provider = video_manager.get_current_provider()
+            provider_info = video_manager.get_provider_info()
+
+            if not provider.is_available():
+                # Try to find any available provider
+                available = [p for p in video_manager.get_available_providers() if p[2]]
+                if not available:
+                    yield None, f"""❌ **No AI Video Provider Configured**
+
+To animate images with AI (make a person actually drink, wave, etc.), you need an API key from one of these providers:
+
+**Available Providers:**
+- **Replicate**: [replicate.com/account/api-tokens](https://replicate.com/account/api-tokens)
+- **FAL.ai**: [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys)
+- **PiAPI**: [piapi.ai/workspace](https://piapi.ai/workspace)
+- **Kling Official**: [app.klingai.com/global/dev/api-key](https://app.klingai.com/global/dev/api-key)
+
+**Setup:** Go to the "AI Video Provider Settings" section above to configure your API key.
+
+**Pricing:** ~$0.05-0.15 per second of video
+
+**Alternative:** Use "2D Animation (Fast)" mode for free motion effects.
+""", None
+                    return
+
             yield 5, f"""🤖 **AI Video Generation Mode**
 
-⏳ Initializing Replicate API...
+⏳ Initializing {provider_info['name']}...
 
 | Setting | Value |
 |---------|-------|
+| Provider | {provider_info['name']} |
+| Model | {provider_info.get('selected_model', 'Default')} |
 | Prompt | {animation_prompt} |
 | Duration | {duration_seconds}s |
 """, None
-            
-            # Create generator with token
-            video_gen = ReplicateVideoGenerator(api_token=api_token)
-            
-            if not video_gen.is_available():
-                yield 0, "❌ Replicate API not available. Check your API token.", None
-                return
-            
+
             # Determine resolution from quality preset
             resolution = "720p"
             if quality_preset.get("width", 0) >= 1920:
                 resolution = "1080p"
             elif quality_preset.get("width", 0) <= 720:
                 resolution = "480p"
-            
-            estimated_cost = 0.05 * duration_seconds
-            
+
+            # Get model info for cost estimate
+            selected_model_info = next(
+                (m for m in provider_info.get('models', []) if m['key'] == provider_info.get('selected_model')),
+                {'price_per_sec': 0.05, 'name': 'Default'}
+            )
+            estimated_cost = selected_model_info.get('price_per_sec', 0.05) * duration_seconds
+
             yield 10, f"""🤖 **AI Video Generation**
 
-🎬 Uploading image to cloud AI...
+🎬 Uploading image to {provider_info['name']}...
 
 | Setting | Value |
 |---------|-------|
-| Model | Kling v2.1 (Best for humans) |
+| Provider | {provider_info['name']} |
+| Model | {selected_model_info.get('name', 'Default')} |
 | Prompt | {animation_prompt} |
 | Duration | {duration_seconds}s |
 | Resolution | {resolution} |
@@ -792,67 +803,74 @@ To animate images with AI (make a person actually drink, wave, etc.), you need a
 
 The AI will animate YOUR image based on the prompt!
 """, None
-            
-            # Progress callback for video generation
+
+            # Progress callback
             def progress_update(prog, msg):
-                # This won't work with yield but we'll update status after
-                pass
-            
+                pass  # Progress updates handled via yield
+
             yield 20, f"""🎬 **Generating AI Video...**
 
 ⏳ **Please wait ~1-3 minutes**
 
 | Status | Processing |
 |--------|------------|
-| Model | Kling v2.1 |
+| Provider | {provider_info['name']} |
+| Model | {selected_model_info.get('name', 'Default')} |
 | Prompt | {animation_prompt} |
 | Duration | {duration_seconds}s |
 
 🔄 The AI is now animating your image...
 This is the longest step - the cloud AI is creating motion frame by frame.
-
-**Progress updates every ~30 seconds**
 """, None
-            
-            output_path = video_gen.generate_video(
-                source_np,
+
+            # Generate video using the manager
+            result = video_manager.generate_video(
+                image=source_np,
                 prompt=animation_prompt,
                 duration=duration_seconds,
                 resolution=resolution,
                 progress_callback=progress_update
             )
-            
-            if output_path is None:
-                yield 0, """❌ **AI Video generation failed**
 
-Common issues:
+            if not result.success or result.video_path is None:
+                error_msg = result.error_message or "Unknown error"
+                yield 0, f"""❌ **AI Video generation failed**
+
+**Error:** {error_msg}
+
+**Common issues:**
 - Invalid API token
 - Rate limited (wait a minute and try again)
 - Network error
+- Image format not supported
 
-Try using "2D Animation (Fast)" mode as an alternative.
+**Try:**
+1. Check your API key in "AI Video Provider Settings"
+2. Try a different provider
+3. Use "2D Animation (Fast)" mode as an alternative
 """, None
                 return
-            
+
             elapsed_time = time.time() - start_time
-            file_size = os.path.getsize(output_path) / (1024 * 1024)
-            
+            file_size = os.path.getsize(result.video_path) / (1024 * 1024)
+
             final_stats = f"""✅ **AI Video Generation Complete!**
 
 | Metric | Value |
 |--------|-------|
-| Mode | AI Video (Kling via Replicate) |
+| Provider | {result.provider} |
+| Model | {result.model_used} |
 | Prompt | {animation_prompt} |
-| Duration | {duration_seconds}s |
+| Duration | {result.duration_seconds}s |
 | Resolution | {resolution} |
 | File Size | {file_size:.2f} MB |
 | Processing Time | {elapsed_time:.1f}s |
-| Est. Cost | ~${estimated_cost:.2f} |
+| Est. Cost | ~${result.estimated_cost:.2f} |
 
 🎉 **Your image has been animated by AI!**
 The subject should now be performing: "{animation_prompt}"
 """
-            yield 100, final_stats, output_path
+            yield 100, final_stats, result.video_path
             return
         
         # ========================================
@@ -1385,58 +1403,195 @@ def create_interface():
                 
                 gr.Markdown("""
                 **🎬 2D Animation (Fast):** `zoom in` • `pan left` • `breathing` • `parallax` • `rotate`
-                
+
                 **🤖 AI Video Generation:** Makes objects/people actually move!
                 - *"person drinking coffee"* • *"wind blowing hair"* • *"cat walking"*
-                - ⚠️ Requires Replicate API key (set below)
+                - ⚠️ Requires API key from one of the providers below
                 - ⚠️ Takes 1-3 minutes per clip
                 """)
-                
-                with gr.Accordion("🔑 Replicate API Key Settings", open=False):
-                    api_key_status = gr.Markdown(
-                        value=get_api_key_status(),
-                        label="Status"
+
+                with gr.Accordion("🔑 AI Video Provider Settings", open=False):
+                    # Import video providers
+                    from video_providers import get_video_manager, VideoProvider
+
+                    video_manager = get_video_manager()
+
+                    def get_provider_status():
+                        """Get formatted status of all providers"""
+                        providers = video_manager.get_available_providers()
+                        status_lines = ["**Provider Status:**\n"]
+                        for pid, name, available in providers:
+                            icon = "✅" if available else "❌"
+                            status_lines.append(f"- {icon} **{name}**: {'Configured' if available else 'API key needed'}")
+                        return "\n".join(status_lines)
+
+                    def get_models_for_dropdown(provider_id: str):
+                        """Get models for dropdown based on provider"""
+                        try:
+                            provider = VideoProvider(provider_id)
+                            models = video_manager.get_models_for_provider(provider)
+                            return [m[1] for m in models]  # Return display names
+                        except:
+                            return []
+
+                    def get_model_keys(provider_id: str):
+                        """Get model keys for a provider"""
+                        try:
+                            provider = VideoProvider(provider_id)
+                            return video_manager.get_models_for_provider(provider)
+                        except:
+                            return []
+
+                    provider_status = gr.Markdown(value=get_provider_status())
+
+                    # Provider selection - get (provider_id, display_name, available) tuples
+                    provider_list = video_manager.get_available_providers()
+                    current_provider = video_manager.current_provider.value
+
+                    # Create dropdown with (display_name, provider_id) tuples so Gradio shows nice names
+                    video_provider = gr.Dropdown(
+                        choices=[(p[1], p[0]) for p in provider_list],  # (display_name, provider_id)
+                        value=current_provider,
+                        label="🎬 Video Provider",
+                        info="Select which AI video service to use"
                     )
-                    
+
+                    # Model selection (dynamic based on provider)
+                    initial_models = get_models_for_dropdown(current_provider)
+                    video_model = gr.Dropdown(
+                        choices=initial_models,
+                        value=initial_models[0] if initial_models else None,
+                        label="🤖 Model",
+                        info="Select model for video generation"
+                    )
+
+                    # Update models when provider changes
+                    def on_provider_change(provider_name):
+                        # provider_name from dropdown is already the provider ID (e.g., "replicate", "piapi")
+                        provider_id = provider_name
+                        models = get_models_for_dropdown(provider_id)
+
+                        # Set provider in manager
+                        try:
+                            video_manager.set_provider(VideoProvider(provider_id))
+                        except:
+                            pass
+
+                        # Get provider info for API key hints
+                        info = video_manager.get_provider_info(VideoProvider(provider_id))
+
+                        return gr.update(choices=models, value=models[0] if models else None)
+
+                    video_provider.change(
+                        fn=on_provider_change,
+                        inputs=[video_provider],
+                        outputs=[video_model]
+                    )
+
+                    # API Key input section
+                    gr.Markdown("---\n**API Key Configuration:**")
+
                     api_key_input = gr.Textbox(
-                        label="Enter Replicate API Key",
-                        placeholder="r8_xxxxxxxxxxxxxxxxxxxxxxxx",
+                        label="API Key",
+                        placeholder="Enter your API key here...",
                         type="password",
-                        info="Get your key at https://replicate.com/account/api-tokens"
+                        info="API key for the selected provider"
                     )
-                    
+
+                    api_secret_input = gr.Textbox(
+                        label="Secret Key (Kling Official only)",
+                        placeholder="For Official Kling API only",
+                        type="password",
+                        visible=True,
+                        info="Only needed for Official Kling AI provider"
+                    )
+
                     with gr.Row():
                         save_api_key_btn = gr.Button("💾 Save API Key", variant="primary", size="sm")
                         clear_api_key_btn = gr.Button("🗑️ Clear Key", variant="secondary", size="sm")
-                    
+
                     api_key_message = gr.Markdown("")
-                    
-                    def save_api_key(key):
-                        if not key or len(key) < 10:
-                            return get_api_key_status(), "❌ Invalid API key format"
-                        if set_replicate_api_key(key):
-                            # Reset the video generator to use new key
-                            global ai_video_gen
-                            ai_video_gen = None
-                            return get_api_key_status(), "✅ API key saved successfully!"
-                        return get_api_key_status(), "❌ Failed to save API key"
-                    
-                    def clear_api_key():
-                        set_replicate_api_key("")
-                        global ai_video_gen
-                        ai_video_gen = None
-                        return get_api_key_status(), "✅ API key cleared"
-                    
-                    save_api_key_btn.click(
-                        fn=save_api_key,
-                        inputs=[api_key_input],
-                        outputs=[api_key_status, api_key_message]
+
+                    # Provider-specific help
+                    gr.Markdown("""
+**Get API Keys:**
+- **Replicate**: [replicate.com/account/api-tokens](https://replicate.com/account/api-tokens)
+- **FAL.ai**: [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys)
+- **PiAPI**: [piapi.ai/workspace](https://piapi.ai/workspace)
+- **Kling Official**: [app.klingai.com/global/dev/api-key](https://app.klingai.com/global/dev/api-key)
+                    """)
+
+                    def save_provider_api_key(provider_name, api_key, secret_key):
+                        if not api_key or len(api_key) < 5:
+                            return get_provider_status(), "❌ Invalid API key"
+
+                        # provider_name from dropdown is already the provider ID
+                        provider_id = provider_name
+
+                        try:
+                            provider = VideoProvider(provider_id)
+                            video_manager.set_api_key(provider, api_key, secret_key if secret_key else None)
+
+                            # Also save to config file for persistence
+                            config = load_config()
+                            config[f"{provider_id}_api_key"] = api_key
+                            if secret_key:
+                                config[f"{provider_id}_secret_key"] = secret_key
+                            save_config(config)
+
+                            display_name = video_manager.get_provider_info(provider).get("name", provider_id)
+                            return get_provider_status(), f"✅ API key saved for {display_name}!"
+                        except Exception as e:
+                            return get_provider_status(), f"❌ Error: {str(e)}"
+
+                    def clear_provider_api_key(provider_name):
+                        # provider_name from dropdown is already the provider ID
+                        provider_id = provider_name
+
+                        try:
+                            provider = VideoProvider(provider_id)
+                            display_name = video_manager.get_provider_info(provider).get("name", provider_id)
+                            video_manager.set_api_key(provider, "", "")
+
+                            config = load_config()
+                            config.pop(f"{provider_id}_api_key", None)
+                            config.pop(f"{provider_id}_secret_key", None)
+                            save_config(config)
+
+                            return get_provider_status(), f"✅ API key cleared for {display_name}"
+                        except Exception as e:
+                            return get_provider_status(), f"❌ Error: {str(e)}"
+
+                    def on_model_change(provider_name, model_name):
+                        """Set the selected model"""
+                        # provider_name from dropdown is already the provider ID
+                        provider_id = provider_name
+                        try:
+                            provider = VideoProvider(provider_id)
+                            models = video_manager.get_models_for_provider(provider)
+                            # Find model key from display name
+                            model_key = next((m[0] for m in models if m[1] == model_name), None)
+                            if model_key:
+                                video_manager.set_model(model_key, provider)
+                        except:
+                            pass
+
+                    video_model.change(
+                        fn=on_model_change,
+                        inputs=[video_provider, video_model],
+                        outputs=[]
                     )
-                    
+
+                    save_api_key_btn.click(
+                        fn=save_provider_api_key,
+                        inputs=[video_provider, api_key_input, api_secret_input],
+                        outputs=[provider_status, api_key_message]
+                    )
+
                     clear_api_key_btn.click(
-                        fn=clear_api_key,
-                        inputs=[],
-                        outputs=[api_key_status, api_key_message]
+                        fn=clear_provider_api_key,
+                        inputs=[video_provider],
+                        outputs=[provider_status, api_key_message]
                     )
                 
                 generate_animation_btn = gr.Button(

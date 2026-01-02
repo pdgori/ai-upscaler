@@ -8,8 +8,6 @@
 #   docker-compose build gpu
 #   docker-compose run --rm -p 7860:7860 gpu
 
-version: "3.8"
-
 services:
   # ==========================================
   # GPU Version (NVIDIA CUDA)
@@ -37,13 +35,17 @@ services:
       - ./cli.py:/app/cli.py
       - ./ai_animation_engine.py:/app/ai_animation_engine.py
       - ./ai_video_generator.py:/app/ai_video_generator.py
+      - ./video_providers.py:/app/video_providers.py
     environment:
       - GRADIO_SERVER_NAME=0.0.0.0
       - GRADIO_SERVER_PORT=7860
       - NVIDIA_VISIBLE_DEVICES=all
-      # Replicate API token for AI video generation (Kling, Wan, etc.)
-      # Can also be set via the UI
+      # AI Video Generation API keys (can also be set via the UI)
       - REPLICATE_API_TOKEN=${REPLICATE_API_TOKEN:-}
+      - FAL_KEY=${FAL_KEY:-}
+      - PIAPI_KEY=${PIAPI_KEY:-}
+      - KLING_ACCESS_KEY=${KLING_ACCESS_KEY:-}
+      - KLING_SECRET_KEY=${KLING_SECRET_KEY:-}
       # Ultra-aggressive memory optimization for 8GB GPUs
       - PYTORCH_CUDA_ALLOC_CONF=garbage_collection_threshold:0.6,max_split_size_mb:64
       - PYTORCH_NO_CUDA_MEMORY_CACHING=1
@@ -91,12 +93,16 @@ services:
       - ./app.py:/app/app.py
       - ./ai_video_generator.py:/app/ai_video_generator.py
       - ./upscaler_engine.py:/app/upscaler_engine.py
+      - ./video_providers.py:/app/video_providers.py
     environment:
       - GRADIO_SERVER_NAME=0.0.0.0
       - GRADIO_SERVER_PORT=7860
-      # Replicate API token for AI video generation (Kling, Wan, etc.)
-      # Can also be set via the UI
+      # AI Video Generation API keys (can also be set via the UI)
       - REPLICATE_API_TOKEN=${REPLICATE_API_TOKEN:-}
+      - FAL_KEY=${FAL_KEY:-}
+      - PIAPI_KEY=${PIAPI_KEY:-}
+      - KLING_ACCESS_KEY=${KLING_ACCESS_KEY:-}
+      - KLING_SECRET_KEY=${KLING_SECRET_KEY:-}
     restart: unless-stopped
 
   # ==========================================

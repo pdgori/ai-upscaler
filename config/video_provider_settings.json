@@ -1,0 +1,9 @@
+{
+  "current_provider": "piapi",
+  "selected_models": {
+    "replicate": "kling-v2.1",
+    "fal_ai": "kling-2.6-pro",
+    "piapi": "kling-2.6",
+    "kling_official": "kling-v2"
+  }
+}

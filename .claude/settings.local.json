@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:piapi.ai)",
+      "WebFetch(domain:fal.ai)",
+      "Bash(python:*)",
+      "Bash(where:*)",
+      "Bash(py -3:*)",
+      "Bash(cmd.exe /c \"cd /d E:\\\\ai-upscaler && python app.py\")",
+      "Bash(C:UsersPhillipeAppDataLocalMicrosoftWindowsAppspython3.exe E:ai-upscalerapp.py)",
+      "Bash(powershell.exe -Command \"cd E:\\\\ai-upscaler; docker-compose up cpu --build\")",
+      "Bash(powershell.exe -Command \"cd E:\\\\ai-upscaler; docker-compose up gpu --build\")",
+      "Bash(powershell.exe -Command \"cd E:\\\\ai-upscaler; docker-compose build gpu --no-cache\")",
+      "Bash(docker system prune:*)",
+      "Bash(docker-compose up:*)",
+      "Bash(timeout:*)",
+      "Bash(docker logs:*)",
+      "Bash(docker stop:*)",
+      "Bash(docker rm:*)",
+      "Bash(docker restart:*)"
+    ]
+  }
+}
